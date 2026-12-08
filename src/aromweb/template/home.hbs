@@ -24,6 +24,10 @@
   .home-badge.on { background: #5cb85c; }
   .home-badge.off { background: #d9534f; }
   .home-badge.warn { background: #f0ad4e; }
+  /* stavovy stitek jako tlacitko (jen pro prihlasene) */
+  button.home-badge { border: none; cursor: pointer; font-size: inherit; line-height: inherit; padding: 0.15em 0.8em; box-shadow: 0 1px 2px rgba(0,0,0,0.35); }
+  button.home-badge:hover { filter: brightness(1.12); }
+  button.home-badge:active { box-shadow: none; transform: translateY(1px); }
   .home-bar { background: #eee; border-radius: 3px; height: 0.7em; overflow: hidden; }
   .home-bar div { background: #0275d8; height: 100%; }
   .home-bar div.warn { background: #f0ad4e; }
@@ -80,9 +84,11 @@
       </div>
       <div class="card-block">
         <table class="home-table">
-          <tr><td>Hodinový stroj</td><td><span id="home_time_machine" class="home-badge">--</span></td></tr>
+          {% set tag = 'button type="button"' if current_user else 'span' %}
+          {% set tag_end = 'button' if current_user else 'span' %}
+          <tr><td>Hodinový stroj</td><td><{% raw tag %} id="home_time_machine" class="home-badge" data-key="tracking_toggle0" title="{{ u'Kliknutím zapnete nebo vypnete hodinový stroj. Pod limitem výšky Slunce zapnout nejde.' if current_user else u'Ovládání je dostupné po přihlášení' }}">--</{{tag_end}}></td></tr>
           <tr><td>Rychlost sledování</td><td id="home_time_mode">--</td></tr>
-          <tr><td>Automatické otáčení kopule</td><td><span id="home_dome" class="home-badge">--</span></td></tr>
+          <tr><td>Automatické otáčení kopule</td><td><{% raw tag %} id="home_dome" class="home-badge" data-key="dome_toggle0" title="{{ u'Kliknutím zapnete nebo vypnete automatické otáčení kopule. Pod limitem výšky Slunce zapnout nejde.' if current_user else u'Ovládání je dostupné po přihlášení' }}">--</{{tag_end}}></td></tr>
           <tr><td>Perioda / délka pohybu kopule</td><td id="home_dome_times">--</td></tr>
           <tr><td>Rychlost ručního posuvu</td><td id="home_speed">--</td></tr>
           <tr><td style="color: #999;">Poloha RA</td><td style="width: 45%; color: #999; font-weight: normal;">nekonečná osa</td></tr>
@@ -105,8 +111,10 @@
           <tr><td>Objektiv Ha &ndash; clona</td><td><div class="home-bar"><div id="home_t1_iris_bar" style="width: 0%;"></div></div><small id="home_t1_iris">--</small></td></tr>
           <tr><td><a href="/node/telescope_2">Objektiv Wl</a> &ndash; ostření</td><td><div class="home-bar"><div id="home_t2_focus_bar" style="width: 0%;"></div></div><small id="home_t2_focus">--</small></td></tr>
           <tr><td>Objektiv Wl &ndash; clona</td><td><div class="home-bar"><div id="home_t2_iris_bar" style="width: 0%;"></div></div><small id="home_t2_iris">--</small></td></tr>
-          <tr><td><a href="/node/patrola_caps">Krytka 1</a></td><td><span id="home_cap0" class="home-badge">--</span></td></tr>
-          <tr><td>Krytka 2</td><td><span id="home_cap1" class="home-badge">--</span></td></tr>
+          {% set tag = 'button type="button"' if current_user else 'span' %}
+          {% set tag_end = 'button' if current_user else 'span' %}
+          <tr><td><a href="/node/patrola_caps">Krytka 1</a></td><td><{% raw tag %} id="home_cap0" class="home-badge" data-cap="0" title="{{ u'Kliknutím krytku otevřete nebo zavřete' if current_user else u'Ovládání je dostupné po přihlášení' }}">--</{{tag_end}}></td></tr>
+          <tr><td>Krytka 2</td><td><{% raw tag %} id="home_cap1" class="home-badge" data-cap="1" title="{{ u'Kliknutím krytku otevřete nebo zavřete' if current_user else u'Ovládání je dostupné po přihlášení' }}">--</{{tag_end}}></td></tr>
         </table>
       </div>
     </div>
@@ -179,6 +187,28 @@
 
     function badge(id, on, textOn, textOff){
         $(id).text(on ? textOn : textOff).removeClass("on off warn").addClass(on ? "on" : "off");
+    }
+
+    // Ovladani ze stavovych tlacitek (vykresli se jen prihlasenym)
+    var keyTopic = new ROSLIB.Topic({ ros: ros, name: '/ui/keyboard/out', messageType: 'std_msgs/String' });
+    var capTopic = new ROSLIB.Topic({ ros: ros, name: '/patrola_caps/toggle', messageType: 'std_msgs/Int8' });
+
+    $("button.home-badge[data-key]").on("click", function(){
+        keyTopic.publish(new ROSLIB.Message({ data: $(this).attr("data-key") }));
+    });
+    $("button.home-badge[data-cap]").on("click", function(){
+        var cap = parseInt($(this).attr("data-cap"), 10);
+        var open = $(this).hasClass("on");
+        if (confirm((open ? "Zav\u0159\u00edt" : "Otev\u0159\u00edt") + " krytku " + (cap + 1) + "?")) {
+            capTopic.publish(new ROSLIB.Message({ data: cap }));
+        }
+    });
+
+    // krytka: stejne barvy jako na strance Krytky (zelena = zavrena, oranzova = otevrena);
+    // trida "on" znaci otevreno a pouziva ji potvrzovaci dotaz
+    function capBadge(id, open){
+        $(id).text(open ? "otev\u0159ena" : "zav\u0159ena").removeClass("on off warn").addClass(open ? "on warn" : "")
+             .css("background", open ? "#f0ad4e" : "#5cb85c");
     }
 
     function bar(id, value){
@@ -378,8 +408,8 @@
     topic('/telescope_2/ostreni/position', 'std_msgs/String', function(msg){ bar("#home_t2_focus", msg.data); });
     topic('/telescope_2/iris/position',    'std_msgs/String', function(msg){ bar("#home_t2_iris",  msg.data); });
 
-    topic('/patrola_caps/krytka_0', 'std_msgs/Int8', function(msg){ badge("#home_cap0", msg.data != 0, "otevřena", "zavřena"); });
-    topic('/patrola_caps/krytka_1', 'std_msgs/Int8', function(msg){ badge("#home_cap1", msg.data != 0, "otevřena", "zavřena"); });
+    topic('/patrola_caps/krytka_0', 'std_msgs/Int8', function(msg){ capBadge("#home_cap0", msg.data != 0); });
+    topic('/patrola_caps/krytka_1', 'std_msgs/Int8', function(msg){ capBadge("#home_cap1", msg.data != 0); });
 })();
 </script>
 

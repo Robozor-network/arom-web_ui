@@ -12,12 +12,18 @@
             </a>
         </h5>
     </div>
-    <div class="collapse show" id="collapse{{FeatureParams['id']}}" aria-labelledby="heading-{{FeatureParams['id']}}">
-      <div class="card-block" id='raw_{{FeatureParams["id"]}}'> </div>
+    <div class="card-block" style="padding: 0.6em 1em;">
+      <table style="width: 100%;">
+        <tr><td>Stav</td><td style="text-align: right;"><span id="state_{{FeatureParams['id']}}" style="color: white; background: #999; border-radius: 3px; padding: 0 0.6em;">--</span></td></tr>
+        <tr><td>Rychlost</td><td style="text-align: right;"><b id="speed_{{FeatureParams['id']}}">--</b> kroků/s</td></tr>
+        <tr><td>Koncový spínač</td><td style="text-align: right;"><b id="sw_{{FeatureParams['id']}}">--</b></td></tr>
+      </table>
+    </div>
+    <div class="collapse" id="collapse{{FeatureParams['id']}}" aria-labelledby="heading-{{FeatureParams['id']}}">
+      <div class="card-block" id='raw_{{FeatureParams["id"]}}' style="padding-top: 0;"> </div>
     </div>
 	<div class="card-footer text-muted">
-		<small>{{FeatureParams}}</small>
-    <small id="time_{{FeatureParams['id']}}"></small>
+    <small>Aktualizováno: <span id="time_{{FeatureParams['id']}}">--</span></small>
 	</div>
 </div>
 </div>
@@ -35,7 +41,12 @@
     motor_status_{{FeatureParams['id']}}.subscribe(function(msg) {
         var json = JSON.parse(msg.data)
 
-        console.log(json)
+        var st = document.getElementById('state_{{FeatureParams['id']}}');
+        if (json.SPEED > 0 || json.BUSY) { st.innerHTML = "jede"; st.style.background = "#5cb85c"; }
+        else if (json.HIZ) { st.innerHTML = "stojí, uvolněn"; st.style.background = "#999"; }
+        else { st.innerHTML = "stojí, drží"; st.style.background = "#0275d8"; }
+        document.getElementById('speed_{{FeatureParams['id']}}').innerHTML = (json.SPEED === undefined) ? "--" : Number(json.SPEED).toFixed(1);
+        document.getElementById('sw_{{FeatureParams['id']}}').innerHTML = json.SW_F ? "sepnut" : "rozepnut";
         document.getElementById('raw_{{FeatureParams['id']}}').innerHTML = "<pre>" + JSON.stringify(json, null, 4) + "</pre>"
         document.getElementById("time_{{FeatureParams['id']}}").innerHTML = (new Date()).toLocaleTimeString();
         //$('#raw_{{FeatureParams['id']}}').replaceAll("<pre>" + JSON.stringify(json, null, 4) + "</pre>");

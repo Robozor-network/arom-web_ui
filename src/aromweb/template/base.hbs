@@ -45,24 +45,36 @@
     url : $.cookie("rosbridge_url")
   });
 
+  // Stav spojeni ukazuje pruh nahore; po ztrate spojeni se stranka zkousi sama znovu nacist.
+  function rosBanner(show) {
+    var el = document.getElementById('ros_banner');
+    if (el) { el.style.display = show ? 'block' : 'none'; }
+  }
+
   ros.on('connection', function() {
     console.log('Connected to websocket server.');
+    rosBanner(false);
   });
 
   ros.on('error', function(error) {
-    $('#myModal').modal('show');
     console.log('Error connecting to websocket server: ', error);
+    rosBanner(true);
   });
 
   ros.on('close', function() {
-    jQuery('#modal').modal('show');
     console.log('Connection to websocket server closed.');
-    alert('Connection to websocket server closed.');
+    rosBanner(true);
+    setTimeout(function(){ window.location.reload(); }, 15000);
   });
 
 </script>
 
 
+
+<div id="ros_banner" style="display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 2000; background: #d9534f; color: white; text-align: center; padding: 0.4em 1em;">
+  <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
+  Spojení s řídicím systémem je přerušené &ndash; údaje na stránce nejsou aktuální a ovládání nefunguje. Stránka se zkusí sama znovu načíst.
+</div>
 
 <div id="wrapper">
   {#{% include 'nav.hbs' %}#}

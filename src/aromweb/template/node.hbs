@@ -1,64 +1,11 @@
 {% extends "base.hbs" %}
 {% block head %}
-
-<script type="text/javascript">
- 
-  // Connecting to ROS
-  // -----------------
-  //$.cookie("rosbridge_url", "ws://"+document.location.host+"/ws");
-  //document.cookie = "rosbridge_url="+"ws://"+document.location.host+"/ws"
-  if ($.cookie("rosbridge_url") == undefined){
-      $.cookie("rosbridge_url", "ws://"+document.location.host+"/ws");
-  }
-
-  var ros = new ROSLIB.Ros({
-    url : $.cookie("rosbridge_url")
-  });
-
-  ros.on('connection', function() {
-    console.log('Connected to websocket server.');
-  });
-
-  ros.on('error', function(error) {
-    $('#myModal').modal('show');
-    console.log('Error connecting to websocket server: ', error);
-  });
-
-  ros.on('close', function() {
-    jQuery('#modal').modal('show');
-    console.log('Connection to websocket server closed.');
-    alert('Connection to websocket server closed.');
-  });
-
-
-    var rosTopic = new ROSLIB.Topic({
-      ros : ros,
-      name : '/rosout',
-      messageType : 'rosgraph_msgs/Log'
-    });
-
-
-    rosTopic.subscribe(function(msg) {
-      if (false){
-      //if (msg.level > 3){
-
-        Lobibox.notify('default', {
-            pauseDelayOnHover: true,
-            continueDelayOnInactiveTab: true,
-            msg: msg.msg,
-            title: msg.name
-        })
-      }
-    });
-
-
-
-</script>
+{# pripojeni k ROS (promenna ros) je v base.hbs #}
 {% end %}
 
 {% block content %}
 
-{% for feature in NodeParams['feature'] %}
+{% for feature in sorted(NodeParams['feature'], key=lambda f: (not f.startswith('external'), f)) %}
 <div>
 {% try %}
   {% if "__" in feature%}
@@ -69,7 +16,7 @@
     {% module NodeFeature(feature, NodeParams['feature'][feature]) %}
   {% end %}
 {% except %}
-  ERR {{feature}}
+  <div class="alert alert-danger" role="alert">Část stránky „{{feature}}“ se nepodařilo vykreslit.</div>
 {% end %}
 
 </div>
