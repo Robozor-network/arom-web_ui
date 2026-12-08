@@ -42,10 +42,12 @@
         var json = JSON.parse(msg.data)
 
         var st = document.getElementById('state_{{FeatureParams['id']}}');
-        if (json.SPEED > 0 || json.BUSY) { st.innerHTML = "jede"; st.style.background = "#5cb85c"; }
+        // pohyb podle MOT_STATUS/BUSY; SPEED se u nekterych motoru cte nenulove i v klidu
+        var moving = json.BUSY || (json.MOT_STATUS !== undefined ? json.MOT_STATUS != 0 : json.SPEED > 0);
+        if (moving) { st.innerHTML = "jede"; st.style.background = "#5cb85c"; }
         else if (json.HIZ) { st.innerHTML = "stojí, uvolněn"; st.style.background = "#999"; }
         else { st.innerHTML = "stojí, drží"; st.style.background = "#0275d8"; }
-        document.getElementById('speed_{{FeatureParams['id']}}').innerHTML = (json.SPEED === undefined) ? "--" : Number(json.SPEED).toFixed(1);
+        document.getElementById('speed_{{FeatureParams['id']}}').innerHTML = (json.SPEED === undefined) ? "--" : (moving ? Number(json.SPEED).toFixed(1) : "0.0");
         document.getElementById('sw_{{FeatureParams['id']}}').innerHTML = json.SW_F ? "sepnut" : "rozepnut";
         document.getElementById('raw_{{FeatureParams['id']}}').innerHTML = "<pre>" + JSON.stringify(json, null, 4) + "</pre>"
         document.getElementById("time_{{FeatureParams['id']}}").innerHTML = (new Date()).toLocaleTimeString();
