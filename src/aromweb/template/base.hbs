@@ -30,7 +30,41 @@
 
   {% block head %}{% end %}
 </head>
-<body><div id="wrapper">
+<body>
+<script type="text/javascript">
+
+  // Connecting to ROS
+  // -----------------
+  //$.cookie("rosbridge_url", "ws://"+document.location.host+"/ws");
+  //document.cookie = "rosbridge_url="+"ws://"+document.location.host+"/ws"
+  if ($.cookie("rosbridge_url") == undefined){
+      $.cookie("rosbridge_url", "ws://"+document.location.host+"/ws");
+  }
+
+  var ros = new ROSLIB.Ros({
+    url : $.cookie("rosbridge_url")
+  });
+
+  ros.on('connection', function() {
+    console.log('Connected to websocket server.');
+  });
+
+  ros.on('error', function(error) {
+    $('#myModal').modal('show');
+    console.log('Error connecting to websocket server: ', error);
+  });
+
+  ros.on('close', function() {
+    jQuery('#modal').modal('show');
+    console.log('Connection to websocket server closed.');
+    alert('Connection to websocket server closed.');
+  });
+
+</script>
+
+
+
+<div id="wrapper">
   {#{% include 'nav.hbs' %}#}
 
 
@@ -123,7 +157,31 @@
     {% block bottom %}{% end %}
   </script>
 
-</div></body>
+</div>
+
+
+<script>
+
+    var sysCMD = new ROSLIB.Topic({
+        ros : ros,
+        name : '/syscmd',
+        messageType : 'std_msgs/String',
+        latch: false
+    });
+
+    function SendSysMSG(msg){
+        console.log(msg);
+        var msg = new ROSLIB.Message({
+            data:  msg
+        });
+        sysCMD.publish(msg);
+   }
+
+
+</script>
+
+
+</body>
 </html>
 
 

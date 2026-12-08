@@ -1,3 +1,4 @@
+
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
@@ -107,10 +108,12 @@ class LoginHandler(BaseHandler):
         if username in users:
             print "tento uzivatel existuje"
             print users[username]
+            print md5.new(password).hexdigest()
             if users[username]['pass'] == md5.new(password).hexdigest():
                 self.set_current_user(username)
                 self.redirect(self.get_argument("next", u"/"))
             else:
+                print("Neshoduje se")
                 self.clear_cookie("user")
                 self.redirect("/")
         else:

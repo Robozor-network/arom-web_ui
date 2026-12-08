@@ -2,8 +2,9 @@
     <ul class="sidebar-nav">
         <li><a style="color: #888;" href="/">Home</a></li>
         <hr>
+        {%set names = {"telescope_1": "Objektiv Ha", "telescope_2": "Objektiv Wl", "mount": "Montáž"} %}
         {%for navItem in sorted(navItems)%}
-            <li><a href="/node/{{navItem[1:]}}">{{navItem[1:]}}</a></li>
+            <li><a href="/node/{{navItem[1:]}}">{{names.get(navItem[1:], navItem[1:])}}</a></li>
         {%end%}
         <li></li>
         <hr>
@@ -67,8 +68,8 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
-        <a href="/poweroff" class="btn btn-danger">Vypnout</a>
-
+        {#<a href="/poweroff" class="btn btn-danger">Vypnout</a>#}
+	<button type="button" class="btn btn-danger" onClick="SendSysMSG('poweroff')">Vypnout</button>
       </div>
     </div>
   </div>
