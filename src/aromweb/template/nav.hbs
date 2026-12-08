@@ -41,25 +41,39 @@
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="exampleModalLabel">Aboute this system</h5>
+                <h5 class="modal-title">O systému AROM</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Zavřít">
+                    <span aria-hidden="true">&times;</span>
+                </button>
             </div>
             <div class="modal-body">
 
-            This system belongs to ROBOZOR, network of robotic observatories. This web page is user interface of AROM (<b>A</b>utonomous <b>r</b>obotic <b>o</b>bservatory <b>m</b>anager)
+            <p><b>AROM</b> (<b>A</b>utonomous <b>R</b>obotic <b>O</b>bservatory <b>M</b>anager) je otevřený řídicí systém pro robotické a dálkově ovládané observatoře. Je postavený na frameworku ROS a na elektronice stavebnice MLAB. Tato webová stránka je jeho uživatelské rozhraní.</p>
 
+            <div style="border-left: 4px solid #0275d8; background: #eef5fc; padding: 0.8em 1em; margin: 1em 0;">
+                <div style="font-size: 1.25em;"><i class="fa fa-wrench" aria-hidden="true"></i> Systém spravuje <a href="https://astrometers.eu" target="_blank" rel="noopener"><b>AstroMeters</b></a></div>
+                <div style="color: #555;">AstroMeters se o tuto instalaci stará a zajišťuje její další vývoj a údržbu.</div>
+            </div>
+
+            <h5>Tato instalace</h5>
+            <p>Systém zde řídí dalekohled sluneční patroly Astronomického ústavu AV ČR. Ovládá montáž s hodinovým strojem, otáčení kopule, clony a ostření objektivů a jejich krytky. Hlídá také výšku Slunce nad obzorem: pod nastaveným limitem vypne hodinový stroj a automatické otáčení kopule.</p>
+
+            <h5>Jak web používat</h5>
             <ul>
-                <li>Website: <a href="http://wiki.mlab.cz/doku.php?id=cs:robozor">wiki.mlab.cz</a></li>
-                <li>Source Code: <a href="https://github.com/Robozor-network">github.com</a></li>
+                <li><b>Přehled</b> ukazuje polohu Slunce a stav montáže, objektivů, krytek a řídicího počítače.</li>
+                <li><b>Montáž</b>, <b>Objektivy</b> a <b>Krytky</b> slouží k ovládání; jsou dostupné po přihlášení.</li>
+                <li><b>Klávesnice</b> odpovídá ručnímu USB ovladači včetně jeho dvou vrstev.</li>
             </ul>
 
-            <h3>How to use this web interface</h3>
-            <p></p>
+            <h5>Odkazy</h5>
+            <ul>
+                <li><a href="https://astrometers.eu" target="_blank" rel="noopener">AstroMeters</a> &ndash; správce systému; vývoj přístrojů a technologií pro astronomii</li>
+                <li><a href="https://github.com/Robozor-network" target="_blank" rel="noopener">Robozor</a> &ndash; síť robotických observatoří, zdrojové kódy systému AROM</li>
+            </ul>
 
-            <p></p>
-
-            <h3>License</h3>
-            <p></p>
-  
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Zavřít</button>
             </div>
         </div>
     </div>
