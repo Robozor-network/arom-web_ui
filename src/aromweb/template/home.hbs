@@ -1,40 +1,386 @@
 {% extends "base.hbs" %}
 {% block content %}
+{% import psutil %}
+{% import socket %}
+{% import time %}
+{% import json %}
+{% try %}
+  {% set site = json.load(open('/home/odroid/config/mount.json')).get('site', {}) %}
+{% except %}
+  {% set site = {} %}
+{% end %}
 
-<div class="jumbotron">
-  <div class="container">
-    <h1 class="display-3">Ahoj!</h1>
-    <p class="lead"><b>AROM</b> (<b>a</b>utonomous <b>r</b>obotic <b>o</b>bservatory <b>m</b>anager)</p>
+<style>
+  .home-card { margin-bottom: 1.2em; }
+  .home-card .card-block { padding: 0.8em 1em; }
+  .home-big { font-size: 2.2em; font-weight: 300; line-height: 1.1; }
+  .home-unit { font-size: 0.5em; color: #888; }
+  .home-label { font-size: 0.8em; color: #888; text-transform: uppercase; letter-spacing: 0.04em; }
+  .home-table { width: 100%; margin: 0; }
+  .home-table td { padding: 0.25em 0; border-top: 1px solid #eee; }
+  .home-table tr:first-child td { border-top: none; }
+  .home-table td:last-child { text-align: right; font-weight: bold; }
+  .home-badge { display: inline-block; color: white; background: #999; border-radius: 3px; padding: 0 0.6em; font-weight: normal; }
+  .home-badge.on { background: #5cb85c; }
+  .home-badge.off { background: #d9534f; }
+  .home-badge.warn { background: #f0ad4e; }
+  .home-bar { background: #eee; border-radius: 3px; height: 0.7em; overflow: hidden; }
+  .home-bar div { background: #0275d8; height: 100%; }
+  .home-bar div.warn { background: #f0ad4e; }
+  .home-bar div.crit { background: #d9534f; }
+  .home-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; margin-bottom: 1em; }
+</style>
+
+<div class="home-head">
+  <h2 style="margin: 0;">Sluneční patrola <small class="text-muted">{{socket.gethostname()}}</small></h2>
+  <div style="text-align: right;">
+    <span class="home-big" id="home_time">--:--:--</span>
+    <div class="home-label"><span id="home_date"></span> &nbsp; UTC <span id="home_utc">--:--</span></div>
   </div>
 </div>
 
-{% import psutil %}
+<div class="row">
 
-<h2>System info</h2>
-<hr>
+  <!-- Slunce -->
+  <div class="col-xs-12 col-md-6">
+    <div class="card home-card">
+      <div class="card-header primary-color white-text">
+        <i class="fa fa-sun-o" aria-hidden="true"></i> Slunce
+        <span id="home_sun_state" class="home-badge" style="float: right;">čekám na data</span>
+      </div>
+      <div class="card-block">
+        <div class="row">
+          <div class="col-xs-6">
+            <div class="home-label">Výška (ALT)</div>
+            <div class="home-big"><span id="home_sun_alt">--</span><span class="home-unit"> &deg;</span></div>
+          </div>
+          <div class="col-xs-6">
+            <div class="home-label">Azimut (AZ)</div>
+            <div class="home-big"><span id="home_sun_az">--</span><span class="home-unit"> &deg;</span></div>
+          </div>
+        </div>
+        <div id="home_sun_chart" style="margin: 0.5em 0 0 0;"></div>
+        <div id="home_sun_hover" class="home-label" style="text-transform: none; min-height: 1.5em; text-align: center;">Dráha Slunce dnes (azimut / výška)</div>
+        <table class="home-table">
+          <tr><td>Rektascenze (RA)</td><td id="home_sun_ra">--</td></tr>
+          <tr><td>Deklinace (DEC)</td><td id="home_sun_dec">--</td></tr>
+          <tr><td>Minimální výška</td><td><span id="home_sun_min">--</span> &deg;</td></tr>
+          <tr id="home_sun_stop_row" style="display: none;"><td>Vypnuto limitem</td><td id="home_sun_stop"></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
 
-CPU percent {{psutil.cpu_percent(interval=1, percpu=True)}} <br>
-<hr>
-VirtualMem {{psutil.virtual_memory().percent}}% <br>
-<hr>
-SwapMem {{psutil.swap_memory().percent}}% <br>
-<hr>
-{% for net in psutil.net_io_counters(pernic=True) %}
-Net {{net}}: <small>{{psutil.net_io_counters(pernic=True)[net]}}</small> <br>
-{% end %}
-<hr>
+  <!-- Montaz -->
+  <div class="col-xs-12 col-md-6">
+    <div class="card home-card">
+      <div class="card-header primary-color white-text">
+        <i class="fa fa-crosshairs" aria-hidden="true"></i> Montáž
+        <a href="/node/mount" style="float: right; color: inherit;">ovládání <i class="fa fa-angle-right" aria-hidden="true"></i></a>
+      </div>
+      <div class="card-block">
+        <table class="home-table">
+          <tr><td>Hodinový stroj</td><td><span id="home_time_machine" class="home-badge">--</span></td></tr>
+          <tr><td>Rychlost sledování</td><td id="home_time_mode">--</td></tr>
+          <tr><td>Automatické otáčení kopule</td><td><span id="home_dome" class="home-badge">--</span></td></tr>
+          <tr><td>Perioda / délka pohybu kopule</td><td id="home_dome_times">--</td></tr>
+          <tr><td>Rychlost ručního posuvu</td><td id="home_speed">--</td></tr>
+          <tr><td style="color: #999;">Poloha RA</td><td style="width: 45%; color: #999; font-weight: normal;">nekonečná osa</td></tr>
+          <tr><td>Poloha DEC v rozsahu osy</td><td><div class="home-bar"><div id="home_dec_bar" style="width: 0%;"></div></div><small id="home_dec">--</small></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
 
+</div>
+<div class="row">
 
-{% for net in psutil.net_if_addrs() %}
-Net {{net}}  ({% for a in psutil.net_if_addrs()[net] %}{{a.address}}, {%end%})<br>
-{% end %}
-<hr>
+  <!-- Objektivy -->
+  <div class="col-xs-12 col-md-6">
+    <div class="card home-card">
+      <div class="card-header primary-color white-text"><i class="fa fa-dot-circle-o" aria-hidden="true"></i> Objektivy a krytky</div>
+      <div class="card-block">
+        <table class="home-table">
+          <tr><td><a href="/node/telescope_1">Objektiv Ha</a> &ndash; ostření</td><td style="width: 45%;"><div class="home-bar"><div id="home_t1_focus_bar" style="width: 0%;"></div></div><small id="home_t1_focus">--</small></td></tr>
+          <tr><td>Objektiv Ha &ndash; clona</td><td><div class="home-bar"><div id="home_t1_iris_bar" style="width: 0%;"></div></div><small id="home_t1_iris">--</small></td></tr>
+          <tr><td><a href="/node/telescope_2">Objektiv Wl</a> &ndash; ostření</td><td><div class="home-bar"><div id="home_t2_focus_bar" style="width: 0%;"></div></div><small id="home_t2_focus">--</small></td></tr>
+          <tr><td>Objektiv Wl &ndash; clona</td><td><div class="home-bar"><div id="home_t2_iris_bar" style="width: 0%;"></div></div><small id="home_t2_iris">--</small></td></tr>
+          <tr><td><a href="/node/patrola_caps">Krytka 1</a></td><td><span id="home_cap0" class="home-badge">--</span></td></tr>
+          <tr><td>Krytka 2</td><td><span id="home_cap1" class="home-badge">--</span></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
 
-{% for disc in psutil.disk_io_counters(perdisk=True) %}
-Disc 	{{disc}}: <small> {{psutil.disk_io_counters(perdisk=True)[disc]}}</small><br>
-{% end %}
-<hr>
-boottime {{datetime.datetime.fromtimestamp(psutil.boot_time()).strftime('%Y-%m-%d %H:%M:%S')}}<br>
+  <!-- System -->
+  {% set cpu = psutil.cpu_percent(interval=0.3, percpu=True) %}
+  {% set mem = psutil.virtual_memory() %}
+  {% set uptime = int(time.time() - psutil.boot_time()) %}
+  {% set bar_class = lambda p: 'crit' if p > 90 else ('warn' if p > 75 else '') %}
+  <div class="col-xs-12 col-md-6">
+    <div class="card home-card">
+      <div class="card-header primary-color white-text">
+        <i class="fa fa-server" aria-hidden="true"></i> Řídicí počítač
+        <small style="float: right;">stav při načtení stránky</small>
+      </div>
+      <div class="card-block">
+        <table class="home-table">
+          <tr><td>Procesor</td><td style="width: 45%;">
+            {% for c in cpu %}<div class="home-bar" style="margin-bottom: 2px;"><div class="{{bar_class(c)}}" style="width: {{c}}%;"></div></div>{% end %}
+            <small>{{", ".join(["%d %%" % c for c in cpu])}}</small></td></tr>
+          <tr><td>Paměť</td><td><div class="home-bar"><div class="{{bar_class(mem.percent)}}" style="width: {{mem.percent}}%;"></div></div>
+            <small>{{"%d %% z %d MB" % (mem.percent, mem.total/1048576)}}</small></td></tr>
+          {% for path in ['/', '/storage'] %}
+            {% try %}
+              {% set du = psutil.disk_usage(path) %}
+              <tr><td>Disk <code>{{path}}</code></td><td><div class="home-bar"><div class="{{bar_class(du.percent)}}" style="width: {{du.percent}}%;"></div></div>
+                <small>{{"%d %%, volno %.1f GB" % (du.percent, du.free/1073741824.0)}}</small></td></tr>
+            {% except %}
+            {% end %}
+          {% end %}
+          {% try %}
+            {% set temp = int(open('/sys/devices/virtual/thermal/thermal_zone0/temp').read())/1000.0 %}
+            <tr><td>Teplota procesoru</td><td><span class="home-badge {{'off' if temp > 75 else ('warn' if temp > 65 else 'on')}}">{{"%.0f" % temp}} &deg;C</span></td></tr>
+          {% except %}
+          {% end %}
+          <tr><td>Běží od</td><td>{{datetime.datetime.fromtimestamp(psutil.boot_time()).strftime('%d.%m.%Y %H:%M')}}<br>
+            <small style="font-weight: normal;">({{"%d d %d h %d min" % (uptime//86400, uptime%86400//3600, uptime%3600//60)}})</small></td></tr>
+          <tr><td>Síť</td><td style="font-weight: normal;">
+            {% for net, addrs in sorted(psutil.net_if_addrs().items()) %}
+              {% for a in addrs %}
+                {% if a.family == socket.AF_INET and not a.address.startswith('127.') %}{{net}}: <b>{{a.address}}</b><br>{% end %}
+              {% end %}
+            {% end %}
+          </td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
 
+</div>
+
+<script type="text/javascript">
+(function(){
+    function pad(n){ return (n < 10 ? "0" : "") + n; }
+
+    function tick(){
+        var d = new Date();
+        $("#home_time").text(pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()));
+        $("#home_date").text(d.getDate() + ". " + (d.getMonth()+1) + ". " + d.getFullYear());
+        $("#home_utc").text(pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()));
+    }
+    tick();
+    setInterval(tick, 1000);
+
+    function sexagesimal(val, u1, u2, u3, sign){
+        var s = Math.round(Math.abs(val)*3600);
+        return (val < 0 ? "-" : sign) + pad(Math.floor(s/3600)) + u1 + " " + pad(Math.floor(s/60)%60) + u2 + " " + pad(s%60) + u3;
+    }
+
+    function badge(id, on, textOn, textOff){
+        $(id).text(on ? textOn : textOff).removeClass("on off warn").addClass(on ? "on" : "off");
+    }
+
+    function bar(id, value){
+        var v = parseFloat(value);
+        if (isNaN(v)) { return; }
+        $(id + "_bar").css("width", Math.max(0, Math.min(100, v)) + "%");
+        $(id).text(v.toFixed(1) + " %");
+    }
+
+    function topic(name, type, callback){
+        new ROSLIB.Topic({ ros: ros, name: name, messageType: type }).subscribe(callback);
+    }
+
+    // ---- Graf drahy Slunce: vodorovne azimut, svisle vyska ----
+    var SITE = { lat: {{float(site.get('lat', 49.9153))}}, lon: {{float(site.get('lon', 14.7811))}} };
+    var chart = null;      // meritka a body aktualne vykresleneho grafu
+    var sunLimit = null;   // nastavena minimalni vyska
+    var sunNow = null;     // posledni poloha z uzlu mount
+
+    // Stejny vypocet jako v uzlu mount (Astronomical Almanac, vcetne refrakce)
+    function sunAltAz(t, lat, lon){
+        var rad = Math.PI/180;
+        var mod = function(a, b){ return ((a % b) + b) % b; };
+        var n = t/86400 + 2440587.5 - 2451545.0;
+        var L = mod(280.460 + 0.9856474*n, 360);
+        var g = mod(357.528 + 0.9856003*n, 360)*rad;
+        var lam = (L + 1.915*Math.sin(g) + 0.020*Math.sin(2*g))*rad;
+        var eps = (23.439 - 0.0000004*n)*rad;
+        var ra = Math.atan2(Math.cos(eps)*Math.sin(lam), Math.cos(lam));
+        var dec = Math.asin(Math.sin(eps)*Math.sin(lam));
+        var gmst = mod(18.697374558 + 24.06570982441908*n, 24);
+        var ha = (gmst*15 + lon)*rad - ra;
+        var la = lat*rad;
+        var alt = Math.asin(Math.sin(la)*Math.sin(dec) + Math.cos(la)*Math.cos(dec)*Math.cos(ha))/rad;
+        var az = mod(Math.atan2(-Math.cos(dec)*Math.sin(ha), Math.sin(dec)*Math.cos(la) - Math.cos(dec)*Math.cos(ha)*Math.sin(la))/rad, 360);
+        if (alt > -1) { alt += 1.02/Math.tan((alt + 10.3/(alt + 5.11))*rad)/60; }
+        return { alt: alt, az: az };
+    }
+
+    function drawSunChart(){
+        var W = 360, H = 190, mL = 30, mR = 10, mT = 12, mB = 28;
+        var ALT_MIN = -5;
+        var day = new Date(); day.setHours(0, 0, 0, 0);
+        var t0 = day.getTime()/1000;
+
+        // body drahy po 5 minutach, jen cast nad dolnim okrajem grafu
+        var pts = [], i, p;
+        for (i = 0; i <= 288; i++) {
+            p = sunAltAz(t0 + i*300, SITE.lat, SITE.lon);
+            p.t = t0 + i*300;
+            if (p.alt >= ALT_MIN) { pts.push(p); }
+        }
+
+        var azMin = 90, azMax = 270, altMax = 20;
+        for (i = 0; i < pts.length; i++) {
+            azMin = Math.min(azMin, pts[i].az); azMax = Math.max(azMax, pts[i].az); altMax = Math.max(altMax, pts[i].alt);
+        }
+        if (sunLimit !== null) { altMax = Math.max(altMax, sunLimit + 3); }
+        azMin = Math.floor(azMin/30)*30; azMax = Math.ceil(azMax/30)*30;
+        altMax = Math.min(90, Math.ceil((altMax + 1)/10)*10);
+
+        var X = function(az){ return mL + (az - azMin)/(azMax - azMin)*(W - mL - mR); };
+        var Y = function(alt){ return mT + (altMax - alt)/(altMax - ALT_MIN)*(H - mT - mB); };
+        var f = function(v){ return v.toFixed(1); };
+        var names = { 0: "S", 45: "SV", 90: "V", 135: "JV", 180: "J", 225: "JZ", 270: "Z", 315: "SZ", 360: "S" };
+        var svg = [], a;
+
+        svg.push('<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display: block; font-size: 10px;">');
+
+        // pasmo pod limitem
+        var lim = (sunLimit !== null && sunLimit > ALT_MIN) ? Math.min(sunLimit, altMax) : null;
+        if (lim !== null) {
+            svg.push('<rect x="' + mL + '" y="' + f(Y(lim)) + '" width="' + (W - mL - mR) + '" height="' + f(Y(ALT_MIN) - Y(lim)) + '" fill="#d9534f" fill-opacity="0.10"/>');
+        }
+
+        // mrizka a popisky os
+        for (a = 0; a <= altMax; a += 10) {
+            svg.push('<line x1="' + mL + '" x2="' + (W - mR) + '" y1="' + f(Y(a)) + '" y2="' + f(Y(a)) + '" stroke="' + (a === 0 ? '#999' : '#e6e6e6') + '" stroke-width="1"/>');
+            svg.push('<text x="' + (mL - 4) + '" y="' + f(Y(a) + 3.5) + '" text-anchor="end" fill="#888">' + a + '\u00b0</text>');
+        }
+        for (a = azMin; a <= azMax; a += 30) {
+            svg.push('<line x1="' + f(X(a)) + '" x2="' + f(X(a)) + '" y1="' + mT + '" y2="' + (H - mB) + '" stroke="#e6e6e6" stroke-width="1"/>');
+            svg.push('<text x="' + f(X(a)) + '" y="' + (H - mB + 12) + '" text-anchor="' + (a === azMin ? 'start' : (a === azMax ? 'end' : 'middle')) + '" fill="#888">' + a + '\u00b0' + (names[a] ? ' ' + names[a] : '') + '</text>');
+        }
+        svg.push('<text x="' + (W - mR) + '" y="' + (H - 3) + '" text-anchor="end" fill="#888">azimut</text>');
+        svg.push('<text x="' + mL + '" y="' + (H - 3) + '" text-anchor="start" fill="#888">v\u00fd\u0161ka nad obzorem, popisky na k\u0159ivce = hodiny</text>');
+
+        // limit
+        if (lim !== null) {
+            svg.push('<line x1="' + mL + '" x2="' + (W - mR) + '" y1="' + f(Y(lim)) + '" y2="' + f(Y(lim)) + '" stroke="#d9534f" stroke-width="1.5" stroke-dasharray="5,3"/>');
+            svg.push('<text x="' + (W - mR - 3) + '" y="' + f(Y(lim) - 3) + '" text-anchor="end" fill="#555">limit ' + sunLimit + '\u00b0</text>');
+        }
+
+        // krivka drahy
+        if (pts.length > 1) {
+            var d = [];
+            for (i = 0; i < pts.length; i++) { d.push((i ? 'L' : 'M') + f(X(pts[i].az)) + ' ' + f(Y(pts[i].alt))); }
+            svg.push('<path d="' + d.join(' ') + '" fill="none" stroke="#0275d8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>');
+
+            // znacky celych hodin, popisek u sudych
+            for (i = 0; i < pts.length; i++) {
+                var dt = new Date(pts[i].t*1000);
+                if (dt.getMinutes() !== 0 || pts[i].alt < 0) { continue; }
+                svg.push('<circle cx="' + f(X(pts[i].az)) + '" cy="' + f(Y(pts[i].alt)) + '" r="2.5" fill="#fff" stroke="#0275d8" stroke-width="1.5"/>');
+                if (dt.getHours() % 2 === 0) {
+                    svg.push('<text x="' + f(X(pts[i].az)) + '" y="' + f(Y(pts[i].alt) - 6) + '" text-anchor="middle" fill="#555">' + dt.getHours() + '</text>');
+                }
+            }
+        }
+
+        // ukazatel pod kurzorem a aktualni poloha Slunce
+        svg.push('<line id="home_sun_cross" x1="-10" x2="-10" y1="' + mT + '" y2="' + (H - mB) + '" stroke="#555" stroke-width="1" style="display: none;"/>');
+        svg.push('<circle id="home_sun_cross_dot" cx="-10" cy="-10" r="4" fill="#0275d8" stroke="#fff" stroke-width="2" style="display: none;"/>');
+        svg.push('<circle id="home_sun_dot" cx="-20" cy="-20" r="6.5" fill="#f0ad4e" stroke="#fff" stroke-width="2"/>');
+        svg.push('<circle id="home_sun_dot_ring" cx="-20" cy="-20" r="8" fill="none" stroke="#a66a00" stroke-width="1"/>');
+        svg.push('</svg>');
+
+        $("#home_sun_chart").html(svg.join(''));
+        chart = { X: X, Y: Y, pts: pts, azMin: azMin, azMax: azMax, altMin: ALT_MIN, altMax: altMax, W: W, day: t0, limit: sunLimit };
+        placeSun();
+    }
+
+    function placeSun(){
+        if (!chart) { return; }
+        var p = sunNow || sunAltAz(Date.now()/1000, SITE.lat, SITE.lon);
+        var inside = p.alt >= chart.altMin && p.alt <= chart.altMax && p.az >= chart.azMin && p.az <= chart.azMax;
+        var x = inside ? chart.X(p.az) : -20, y = inside ? chart.Y(p.alt) : -20;
+        $("#home_sun_dot, #home_sun_dot_ring").attr("cx", x).attr("cy", y);
+    }
+
+    var HOVER_DEFAULT = $("#home_sun_hover").text();
+    $("#home_sun_chart").on("mousemove touchmove", function(ev){
+        if (!chart || chart.pts.length === 0) { return; }
+        var e = ev.originalEvent.touches ? ev.originalEvent.touches[0] : ev;
+        var box = this.getBoundingClientRect();
+        var x = (e.clientX - box.left)/box.width*chart.W;
+        var best = chart.pts[0], i;
+        for (i = 1; i < chart.pts.length; i++) {
+            if (Math.abs(chart.X(chart.pts[i].az) - x) < Math.abs(chart.X(best.az) - x)) { best = chart.pts[i]; }
+        }
+        var dt = new Date(best.t*1000);
+        $("#home_sun_cross").attr("x1", chart.X(best.az)).attr("x2", chart.X(best.az)).show();
+        $("#home_sun_cross_dot").attr("cx", chart.X(best.az)).attr("cy", chart.Y(best.alt)).show();
+        $("#home_sun_hover").text(pad(dt.getHours()) + ":" + pad(dt.getMinutes()) + " \u2013 v\u00fd\u0161ka " + best.alt.toFixed(1) + "\u00b0, azimut " + best.az.toFixed(1) + "\u00b0");
+    }).on("mouseleave touchend", function(){
+        $("#home_sun_cross, #home_sun_cross_dot").hide();
+        $("#home_sun_hover").text(HOVER_DEFAULT);
+    });
+
+    drawSunChart();
+    // prekresleni po pulnoci; poloha se bez dat z uzlu mount pocita v prohlizeci
+    setInterval(function(){
+        var day = new Date(); day.setHours(0, 0, 0, 0);
+        if (!chart || chart.day !== day.getTime()/1000) { drawSunChart(); } else if (!sunNow) { placeSun(); }
+    }, 30000);
+
+    topic('/mount/sun', 'std_msgs/String', function(msg){
+        var sun = JSON.parse(msg.data);
+        $("#home_sun_alt").text(sun.alt.toFixed(2));
+        $("#home_sun_az").text(sun.az.toFixed(2));
+        $("#home_sun_min").text(sun.min_alt);
+        if (sun.ra !== undefined) {
+            $("#home_sun_ra").text(sexagesimal(sun.ra, "h", "m", "s", ""));
+            $("#home_sun_dec").text(sexagesimal(sun.dec, "°", "'", '"', "+"));
+        }
+        sunNow = { alt: sun.alt, az: sun.az };
+        if (sunLimit !== sun.min_alt) {
+            sunLimit = sun.min_alt;
+            drawSunChart();
+        } else {
+            placeSun();
+        }
+        badge("#home_sun_state", !sun.below, "nad limitem", "pod limitem");
+        if (sun.stop_time > 0) {
+            $("#home_sun_stop").text(new Date(sun.stop_time*1000).toLocaleString());
+            $("#home_sun_stop_row").show();
+        } else {
+            $("#home_sun_stop_row").hide();
+        }
+    });
+
+    topic('/mount/status', 'solar_patrol_telescope/PatrolaMountStatus', function(msg){
+        badge("#home_time_machine", msg.time_machine != 0, "běží", "vypnuto");
+        badge("#home_dome", msg.dome_mode == 1, "zapnuto", "vypnuto");
+        $("#home_time_mode").text(msg.time_mode == 2 ? "hvězdná" : "sluneční");
+        $("#home_speed").text(msg.speed_mode);
+        bar("#home_dec", msg.dec);
+    });
+
+    topic('/mount/dome_times', 'std_msgs/String', function(msg){
+        var t = msg.data.split(';');
+        $("#home_dome_times").text(parseFloat(t[0]) + " s / " + parseFloat(t[1]) + " s");
+    });
+
+    topic('/telescope_1/ostreni/position', 'std_msgs/String', function(msg){ bar("#home_t1_focus", msg.data); });
+    topic('/telescope_1/iris/position',    'std_msgs/String', function(msg){ bar("#home_t1_iris",  msg.data); });
+    topic('/telescope_2/ostreni/position', 'std_msgs/String', function(msg){ bar("#home_t2_focus", msg.data); });
+    topic('/telescope_2/iris/position',    'std_msgs/String', function(msg){ bar("#home_t2_iris",  msg.data); });
+
+    topic('/patrola_caps/krytka_0', 'std_msgs/Int8', function(msg){ badge("#home_cap0", msg.data != 0, "otevřena", "zavřena"); });
+    topic('/patrola_caps/krytka_1', 'std_msgs/Int8', function(msg){ badge("#home_cap1", msg.data != 0, "otevřena", "zavřena"); });
+})();
+</script>
 
 {% end %}
